@@ -1,0 +1,6 @@
+data/
+lounge-client-data/
+token.txt
+__pycache__/
+*.pyc
+*.log
