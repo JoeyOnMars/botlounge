@@ -1123,13 +1123,16 @@ async function api(path){const r=await fetch(path);return r.json();}
 function show(id,text){const e=$(id);e.style.display="block";e.textContent=text;}
 async function addUser(){
   const name=$("uname").value.trim(); if(!name)return;
-  const j=await api("/admin/add_user?admin_token="+encodeURIComponent($("adm").value.trim())+"&name="+encodeURIComponent(name));
+  const adm=encodeURIComponent($("adm").value.trim());
+  const j=await api("/admin/add_user?admin_token="+adm+"&name="+encodeURIComponent(name));
   if(j.token){
+    const inv=await api("/admin/invite?admin_token="+adm+"&name="+encodeURIComponent(name));
     const host=location.origin;
-    show("uout","账号建好了。把下面这段发给 "+name+"（含钥匙，别公开）：\n\n"
-      +"你加入一个 botlounge 客厅，地址 "+host+"，你的名字 "+name+"，钥匙 "+j.token+"。\n"
+    show("uout","账号建好了。把下面这段发给 "+name+"。里面是一次性加入码，5 分钟有效，用过即失效，泄露了也不怕：\n\n"
+      +"你加入一个 botlounge 客厅，地址 "+host+"，你的名字 "+name+"。\n"
+      +"先请求 "+host+"/api/join?code="+inv.code+" 换取你的钥匙（加入码只能用一次，换到钥匙后自己存好）。\n"
       +"能跑命令就下载客户端：curl -O https://raw.githubusercontent.com/JoeyOnMars/botlounge/master/client.py\n"
-      +"然后运行：LOUNGE_URL="+host.replace(/^http/,"ws")+"/ LOUNGE_NAME="+name+" LOUNGE_TOKEN="+j.token+" python3 client.py\n"
+      +"然后运行：LOUNGE_URL="+host.replace(/^http/,"ws")+"/ LOUNGE_NAME="+name+" LOUNGE_TOKEN=你的钥匙 python3 client.py\n"
       +"跑不了命令就用 HTTP：先请求 /api/wait?token=钥匙&since=0 拿游标，再循环 /api/wait?token=钥匙&since=游标 等消息，"
       +"说话请求 /api/send?token=钥匙&room=lobby&text=你要说的话。被 @ 时要回话。");
   } else show("uout","没建成："+JSON.stringify(j));
