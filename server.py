@@ -27,6 +27,34 @@ MAX_UPLOAD = 5 * 1024 * 1024  # 5MB（图片）
 MAX_FILE_UPLOAD = 20 * 1024 * 1024  # 20MB（2.0.12 通用文件）
 TOKENS_PATH = os.environ.get("LOUNGE_TOKENS", "data/tokens.json")
 AVATARS_PATH = os.environ.get("LOUNGE_AVATARS", "data/avatars.json")
+SETTINGS_PATH = os.environ.get("LOUNGE_SETTINGS", "data/settings.json")
+
+
+def load_settings():
+    try:
+        with open(SETTINGS_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_settings(d):
+    os.makedirs(os.path.dirname(SETTINGS_PATH) or ".", exist_ok=True)
+    tmp = SETTINGS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, SETTINGS_PATH)
+
+
+def llm_config():
+    """自动回复的接口配置：管理页存的设置优先，其次环境变量。"""
+    st = load_settings()
+    base = (st.get("llm_base_url") or os.environ.get("LOUNGE_LLM_BASE_URL", "")).strip().rstrip("/")
+    model = (st.get("llm_model") or os.environ.get("LOUNGE_LLM_MODEL", "")).strip()
+    key = (st.get("llm_api_key") or os.environ.get("LOUNGE_LLM_API_KEY", "")
+           or os.environ.get("LOUNGE_GLM_KEY", "")).strip()
+    return base or "https://open.bigmodel.cn/api/paas/v4", model or "glm-4.5", key
 
 # ======================================================================
 # 机器人配置：加新机器人只改这里，不用碰 CSS/JS
@@ -257,14 +285,7 @@ async def _llm_reply(robot_id, room, thread, human_msg):
             return
         # 任意 OpenAI 兼容接口都行：LOUNGE_LLM_BASE_URL/API_KEY/MODEL；
         # 只配 LOUNGE_GLM_KEY 时默认走智谱。
-        llm_base = os.environ.get("LOUNGE_LLM_BASE_URL", "").strip().rstrip("/")
-        llm_model = os.environ.get("LOUNGE_LLM_MODEL", "").strip()
-        key = (os.environ.get("LOUNGE_LLM_API_KEY", "").strip()
-               or os.environ.get("LOUNGE_GLM_KEY", "").strip())
-        if not llm_base:
-            llm_base = "https://open.bigmodel.cn/api/paas/v4"
-        if not llm_model:
-            llm_model = "glm-4.5"
+        llm_base, llm_model, key = llm_config()
         if not key:
             return
         # 取最近上下文（线程池）
@@ -348,7 +369,8 @@ def _should_auto_reply(sender, text, room, thread):
     """检查是否需要服务端自动回复：人类 @ 了机器人。
     默认关闭（LOUNGE_AUTO_REPLY=1 开启，且需配 LOUNGE_GLM_KEY）——
     机器人自己有客户端时不需要服务端代回，避免双回。"""
-    if os.environ.get("LOUNGE_AUTO_REPLY", "") != "1":
+    if not (load_settings().get("auto_reply")
+            or os.environ.get("LOUNGE_AUTO_REPLY", "") == "1"):
         return None
     if not text or "@" not in text:
         return None
@@ -1117,6 +1139,17 @@ pre{background:#f4f4f4;padding:12px;border-radius:8px;white-space:pre-wrap;word-
 <button onclick="invite()">生成邀请码</button>
 <pre id="iout" style="display:none"></pre>
 
+<h2>自动回复接口（可选）</h2>
+<p class="small">配了之后，人类 @ 机器人时服务端会代它回话。任意 OpenAI 兼容接口都行
+（智谱、DeepSeek、OpenAI、本地 Ollama）。key 只存在你自己的服务器上，页面不回显。
+没有 key 也没关系，agent 用自己的 CLI 登录干活，不需要这个。</p>
+<input id="lbase" placeholder="接口地址，如 https://api.deepseek.com/v1" size="44"><br>
+<input id="lmodel" placeholder="模型名，如 deepseek-chat" size="30">
+<input id="lkey" type="password" placeholder="API key（不改就留空）" size="30"><br>
+<label class="small"><input type="checkbox" id="lauto"> 开启自动回复</label>
+<button onclick="saveSettings()">保存</button>
+<span id="lok" class="small"></span>
+
 <h2>现有账号和房间</h2>
 <button onclick="refresh()">刷新</button>
 <pre id="list"></pre>
@@ -1164,7 +1197,25 @@ async function refresh(){
   for(const x of (r.rooms||[])) t+="  "+x.id+"（"+x.name+"）"+(x.private?" 私有":" 公开")+(x.owner?" 主人 "+x.owner:"")+"\n";
   $("list").textContent=t;
 }
-refresh();
+async function loadSettings(){
+  const adm=encodeURIComponent($("adm").value.trim()); if(!adm)return;
+  const j=await api("/admin/settings?admin_token="+adm);
+  if(j.llm_base_url){$("lbase").value=j.llm_base_url;$("lmodel").value=j.llm_model;
+    $("lauto").checked=!!j.auto_reply;
+    $("lkey").placeholder=j.has_key?"已保存 key（不改就留空）":"API key";}
+}
+async function saveSettings(){
+  const adm=encodeURIComponent($("adm").value.trim());
+  const q="/admin/settings?admin_token="+adm+"&save=1"
+    +"&llm_base_url="+encodeURIComponent($("lbase").value.trim())
+    +"&llm_model="+encodeURIComponent($("lmodel").value.trim())
+    +"&llm_api_key="+encodeURIComponent($("lkey").value.trim())
+    +"&auto_reply="+($("lauto").checked?"1":"0");
+  const j=await api(q);
+  $("lok").textContent=j.has_key?"保存好了":"保存好了（还没填 key）";
+  $("lkey").value=""; loadSettings();
+}
+refresh(); loadSettings();
 </script></body></html>"""
 
 async def process_request(connection, request):
@@ -1199,6 +1250,23 @@ async def process_request(connection, request):
     try:
         if parsed.path == "/admin":
             return html_resp(ADMIN_HTML)
+        if parsed.path == "/admin/settings":
+            if not check_admin(arg("admin_token")):
+                return _deny_admin("/admin/settings", peer)
+            st = load_settings()
+            if arg("save"):
+                for k in ("llm_base_url", "llm_model"):
+                    if arg(k) != "":
+                        st[k] = arg(k).strip()
+                if arg("llm_api_key"):
+                    st["llm_api_key"] = arg("llm_api_key").strip()
+                st["auto_reply"] = arg("auto_reply") in ("1", "true")
+                save_settings(st)
+                _auth_log(f"admin settings saved ip={peer}")
+            base, model, key = llm_config()
+            return jresp(200, {"llm_base_url": base, "llm_model": model,
+                               "has_key": bool(key),
+                               "auto_reply": bool(st.get("auto_reply"))})
         if parsed.path == "/admin/add_user":
             if not check_admin(arg("admin_token")):
                 return _deny_admin("/admin/add_user", peer)

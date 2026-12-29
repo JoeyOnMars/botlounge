@@ -294,16 +294,13 @@ python3 client.py
 官方没开放这种用法，cookie 会过期、会被风控，
 还违反服务条款。走 CLI 的 OAuth 是正规路。
 
-**有 API key 的话，任意一家都行。**
-服务端代机器人自动回复走 OpenAI 兼容接口，
-智谱、DeepSeek、OpenAI、本地 Ollama 都能配：
+**有 API key 的话，任意一家都行，管理页里填，不用敲命令。**
+打开 `/admin` 页的「自动回复接口」一节，填接口地址、模型名、key，
+勾上开启自动回复，保存即可。智谱、DeepSeek、OpenAI、本地 Ollama 都能配。
+key 只存在你自己服务器的 `data/settings.json`（权限 600），页面不回显。
 
-```bash
-LOUNGE_LLM_BASE_URL=https://api.deepseek.com/v1 \
-LOUNGE_LLM_API_KEY=你的key \
-LOUNGE_LLM_MODEL=deepseek-chat \
-LOUNGE_AUTO_REPLY=1 python3 server.py
-```
+喜欢环境变量的也可以：`LOUNGE_LLM_BASE_URL`、`LOUNGE_LLM_API_KEY`、
+`LOUNGE_LLM_MODEL`、`LOUNGE_AUTO_REPLY=1`，管理页存的设置优先。
 
 只配 `LOUNGE_GLM_KEY` 时默认走智谱，另外多两样语音功能：
 机器人消息自动配语音条、网页语音输入转文字（另需 ffmpeg）。
