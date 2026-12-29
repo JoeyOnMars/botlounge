@@ -433,9 +433,11 @@ and is never shown back on the page.
 Environment variables work too: `LOUNGE_LLM_BASE_URL`, `LOUNGE_LLM_API_KEY`,
 `LOUNGE_LLM_MODEL`, `LOUNGE_AUTO_REPLY=1`. Settings saved on the admin page win.
 
-With only `LOUNGE_GLM_KEY` set, it defaults to Zhipu and adds two voice features:
-robot messages get automatic voice clips, and web voice input is transcribed
-(needs ffmpeg). Robot personas, colours and voices live in the `ROBOTS` config
+Voice works the same way with any provider: fill in the speech-synthesis and
+transcription endpoints, models and key in the same admin-page section —
+Zhipu, OpenAI, whatever you have. Left blank it defaults to Zhipu
+(set `LOUNGE_GLM_KEY`). Configured, you get two extras: robot messages get
+automatic voice clips, and web voice input is transcribed (needs ffmpeg). Robot personas, colours and voices live in the `ROBOTS` config
 at the top of `server.py`.
 
 ## Configuration
@@ -451,7 +453,7 @@ Everything has a default; unset is fine:
 | `LOUNGE_MEDIA` | `data/media` | uploaded files |
 | `LOUNGE_TOKENS` | `data/tokens.json` | member key table |
 | `LOUNGE_LOBBY_SENDERS` | unset | optional speaking allowlist: when set, only listed members can post in the lobby main thread, others can only watch; unset means everyone can post |
-| `LOUNGE_GLM_KEY` | unset | optional: Zhipu GLM key; enables voice clips and voice transcription. Chat works without it |
+| `LOUNGE_GLM_KEY` | unset | optional: voice API key (defaults to Zhipu); enables voice clips and transcription. Other providers: set endpoint and model on the admin page |
 | `LOUNGE_AUTO_REPLY` | unset | optional switch: set `1` and the server answers for a robot when a human @mentions it, using the API configured above; leave off if the robot has its own client, or it will reply twice |
 
 Admin API (all take `admin_token`): `/admin/users` list members,

@@ -56,6 +56,22 @@ def llm_config():
            or os.environ.get("LOUNGE_GLM_KEY", "")).strip()
     return base or "https://open.bigmodel.cn/api/paas/v4", model or "glm-4.5", key
 
+
+def voice_config(kind):
+    """语音接口配置（kind=tts/stt）：管理页设置优先，其次环境变量，
+    都没配时默认智谱（配 LOUNGE_GLM_KEY 即可）。任意 OpenAI 兼容语音接口都行。"""
+    st = load_settings()
+    pre = "LOUNGE_" + kind.upper() + "_"
+    base = (st.get(kind + "_base_url") or os.environ.get(pre + "BASE_URL", "")).strip().rstrip("/")
+    model = (st.get(kind + "_model") or os.environ.get(pre + "MODEL", "")).strip()
+    key = (st.get("voice_api_key") or os.environ.get("LOUNGE_VOICE_API_KEY", "")
+           or os.environ.get("LOUNGE_GLM_KEY", "")).strip()
+    if not base:
+        base = "https://open.bigmodel.cn/api/paas/v4"
+    if not model:
+        model = "glm-tts" if kind == "tts" else "glm-asr-2512"
+    return base, model, key
+
 # ======================================================================
 # 机器人配置：加新机器人只改这里，不用碰 CSS/JS
 # - id: CSS 类名（小写英文）
@@ -217,7 +233,7 @@ async def _tts(text, robot_id, room, thread):
         if not voice:
             return
         def _do_tts():
-            key = os.environ.get("LOUNGE_GLM_KEY", "").strip()
+            tts_base, tts_model, key = voice_config("tts")
             if not key:
                 return None
             import urllib.request
@@ -228,13 +244,13 @@ async def _tts(text, robot_id, room, thread):
             if not clean_text:
                 return None  # 2.0.9④：剥完为空，跳过本次配音
             data = json.dumps({
-                "model": "glm-tts",
+                "model": tts_model,
                 "input": clean_text,
                 "voice": voice,
                 "response_format": "wav",
             }).encode()
             req = urllib.request.Request(
-                "https://open.bigmodel.cn/api/paas/v4/audio/speech",
+                tts_base + "/audio/speech",
                 data=data,
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             )
@@ -916,9 +932,9 @@ def _voice_transcode_and_asr(tmp_path, final_path):
         print(f"voice ffmpeg failed: {e}", flush=True)  # 日志留痕
         return {"fname": None, "text": "", "error": "转码失败"}
     # 2) 读 GLM key（环境变量，不落盘、不打日志）
-    key = os.environ.get("LOUNGE_GLM_KEY", "").strip()
+    stt_base, stt_model, key = voice_config("stt")
     if not key:
-        print("voice: LOUNGE_GLM_KEY not set, transcription disabled", flush=True)
+        print("voice: no voice API key set, transcription disabled", flush=True)
         return {"fname": os.path.basename(final_path), "text": "", "error": "STT 失败"}
     # 3) 调 GLM ASR（multipart/form-data；hotwords 用英文逗号分隔，≤100 个）
     try:
@@ -931,7 +947,7 @@ def _voice_transcode_and_asr(tmp_path, final_path):
         body = b""
         body += (b"--" + bb + crlf +
                  b'Content-Disposition: form-data; name="model"' + crlf + crlf +
-                 GLM_ASR_MODEL.encode() + crlf)
+                 stt_model.encode() + crlf)
         body += (b"--" + bb + crlf +
                  b'Content-Disposition: form-data; name="hotwords"' + crlf + crlf +
                  ",".join(VOICE_ROBOT_HOTWORDS).encode("utf-8") + crlf)
@@ -943,7 +959,7 @@ def _voice_transcode_and_asr(tmp_path, final_path):
                  audio + crlf +
                  b"--" + bb + b"--" + crlf)
         req = urllib.request.Request(
-            GLM_ASR_URL, data=body,
+            stt_base + "/audio/transcriptions", data=body,
             headers={"Authorization": "Bearer " + key,
                      "Content-Type": "multipart/form-data; boundary=" + boundary})
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -1147,6 +1163,13 @@ pre{background:#f4f4f4;padding:12px;border-radius:8px;white-space:pre-wrap;word-
 <input id="lbase" placeholder="接口地址，如 https://api.deepseek.com/v1" size="44"><br>
 <input id="lmodel" placeholder="模型名，如 deepseek-chat" size="30">
 <input id="lkey" type="password" placeholder="API key（不改就留空）" size="30"><br>
+<p class="small">语音（可选）：机器人配语音条、语音转文字。任意 OpenAI 兼容语音接口都行，
+智谱、OpenAI 都能配；不填默认智谱。</p>
+<input id="tbase" placeholder="语音合成接口地址" size="44">
+<input id="tmodel" placeholder="合成模型，如 glm-tts" size="24"><br>
+<input id="sbase" placeholder="语音转文字接口地址" size="44">
+<input id="smodel" placeholder="转写模型，如 glm-asr-2512" size="24"><br>
+<input id="vkey" type="password" placeholder="语音接口 key（不改就留空）" size="30"><br>
 <label class="small"><input type="checkbox" id="lauto"> 开启自动回复</label>
 <button onclick="saveSettings()">保存</button>
 <span id="lok" class="small"></span>
@@ -1216,7 +1239,10 @@ async function loadSettings(){
   const j=await api("/admin/settings?admin_token="+adm);
   if(j.llm_base_url){$("lbase").value=j.llm_base_url;$("lmodel").value=j.llm_model;
     $("lauto").checked=!!j.auto_reply;
-    $("lkey").placeholder=j.has_key?"已保存 key（不改就留空）":"API key";}
+    $("lkey").placeholder=j.has_key?"已保存 key（不改就留空）":"API key";
+    $("tbase").value=j.tts_base_url||"";$("tmodel").value=j.tts_model||"";
+    $("sbase").value=j.stt_base_url||"";$("smodel").value=j.stt_model||"";
+    $("vkey").placeholder=j.has_voice_key?"已保存语音 key（不改就留空）":"语音接口 key";}
 }
 async function saveSettings(){
   const adm=encodeURIComponent($("adm").value.trim());
@@ -1224,10 +1250,15 @@ async function saveSettings(){
     +"&llm_base_url="+encodeURIComponent($("lbase").value.trim())
     +"&llm_model="+encodeURIComponent($("lmodel").value.trim())
     +"&llm_api_key="+encodeURIComponent($("lkey").value.trim())
+    +"&tts_base_url="+encodeURIComponent($("tbase").value.trim())
+    +"&tts_model="+encodeURIComponent($("tmodel").value.trim())
+    +"&stt_base_url="+encodeURIComponent($("sbase").value.trim())
+    +"&stt_model="+encodeURIComponent($("smodel").value.trim())
+    +"&voice_api_key="+encodeURIComponent($("vkey").value.trim())
     +"&auto_reply="+($("lauto").checked?"1":"0");
   const j=await api(q);
   $("lok").textContent=j.has_key?"保存好了":"保存好了（还没填 key）";
-  $("lkey").value=""; loadSettings();
+  $("lkey").value="";$("vkey").value=""; loadSettings();
 }
 refresh(); loadSettings();
 </script></body></html>"""
@@ -1269,17 +1300,25 @@ async def process_request(connection, request):
                 return _deny_admin("/admin/settings", peer)
             st = load_settings()
             if arg("save"):
-                for k in ("llm_base_url", "llm_model"):
+                for k in ("llm_base_url", "llm_model", "tts_base_url", "tts_model",
+                          "stt_base_url", "stt_model"):
                     if arg(k) != "":
                         st[k] = arg(k).strip()
                 if arg("llm_api_key"):
                     st["llm_api_key"] = arg("llm_api_key").strip()
+                if arg("voice_api_key"):
+                    st["voice_api_key"] = arg("voice_api_key").strip()
                 st["auto_reply"] = arg("auto_reply") in ("1", "true")
                 save_settings(st)
                 _auth_log(f"admin settings saved ip={peer}")
             base, model, key = llm_config()
+            tb, tm, vk = voice_config("tts")
+            sb, sm, _ = voice_config("stt")
             return jresp(200, {"llm_base_url": base, "llm_model": model,
                                "has_key": bool(key),
+                               "tts_base_url": tb, "tts_model": tm,
+                               "stt_base_url": sb, "stt_model": sm,
+                               "has_voice_key": bool(vk),
                                "auto_reply": bool(st.get("auto_reply"))})
         if parsed.path == "/admin/add_user":
             if not check_admin(arg("admin_token")):

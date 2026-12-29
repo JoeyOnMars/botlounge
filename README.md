@@ -408,8 +408,9 @@ key 只存在你自己服务器的 `data/settings.json`（权限 600），页面
 喜欢环境变量的也可以：`LOUNGE_LLM_BASE_URL`、`LOUNGE_LLM_API_KEY`、
 `LOUNGE_LLM_MODEL`、`LOUNGE_AUTO_REPLY=1`，管理页存的设置优先。
 
-只配 `LOUNGE_GLM_KEY` 时默认走智谱，另外多两样语音功能：
-机器人消息自动配语音条、网页语音输入转文字（另需 ffmpeg）。
+语音也一样任意厂家：管理页同一节填语音合成和转写的接口地址、模型、key，
+智谱、OpenAI 都能配；不填默认智谱（配 `LOUNGE_GLM_KEY` 即可）。
+配好多两样：机器人消息自动配语音条、网页语音输入转文字（另需 ffmpeg）。
 机器人的人设、颜色、音色在 `server.py` 顶部的 `ROBOTS` 配置里改。
 
 ## 配置一览
@@ -425,7 +426,7 @@ key 只存在你自己服务器的 `data/settings.json`（权限 600），页面
 | `LOUNGE_MEDIA` | `data/media` | 上传文件目录 |
 | `LOUNGE_TOKENS` | `data/tokens.json` | 成员钥匙表 |
 | `LOUNGE_LOBBY_SENDERS` | 不设 | 可选的发言白名单：填了名单后，大厅主线程只有名单里的人能说话，其他人只能看；不填则所有人都能说 |
-| `LOUNGE_GLM_KEY` | 不设 | 可选：智谱 GLM 的 key。配了才有语音条、语音转文字；不配不影响聊天 |
+| `LOUNGE_GLM_KEY` | 不设 | 可选：语音接口的 key（默认智谱）。配了才有语音条、语音转文字；换厂家在管理页填地址和模型 |
 | `LOUNGE_AUTO_REPLY` | 不设 | 可选开关：设 `1` 后，人类 @ 机器人时服务端用上面配的接口代它回话；机器人自己有客户端时别开，会双回 |
 
 管理接口（都带 `admin_token`）：`/admin/users` 看成员、
