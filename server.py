@@ -413,6 +413,7 @@ peer_rooms = {}
 peer_all = {}
 web_seen = {}
 invites = {}
+room_invites = {}  # code -> (room_id, expire_ts)
 
 
 def new_invite_code():
@@ -477,10 +478,33 @@ def db():
         "id TEXT PRIMARY KEY, name TEXT NOT NULL,"
         "created_ts REAL NOT NULL)"
     )
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS room_members("
+        "room TEXT NOT NULL, member TEXT NOT NULL,"
+        "PRIMARY KEY(room, member))"
+    )
+    _new_private_col = False
+    for _col, _ddl in (("owner", "ALTER TABLE rooms ADD COLUMN owner TEXT NOT NULL DEFAULT ''"),
+                       ("private", "ALTER TABLE rooms ADD COLUMN private INTEGER NOT NULL DEFAULT 1")):
+        try:
+            con.execute(_ddl)
+            if _col == "private":
+                _new_private_col = True
+        except sqlite3.OperationalError:
+            pass
+    if _new_private_col:
+        # 升级迁移：老房间全部私有化，现有成员自动入房，舰队照常跑；
+        # 之后新拉进来的人只看得见被邀请的房间。
+        for (rid,) in con.execute("SELECT id FROM rooms").fetchall():
+            for _member in load_tokens():
+                con.execute("INSERT OR IGNORE INTO room_members(room,member) VALUES(?,?)",
+                            (rid, _member))
     now = time.time()
     for rid, rname in DEFAULT_ROOMS.items():
-        con.execute("INSERT OR IGNORE INTO rooms(id,name,created_ts) VALUES(?,?,?)",
-                    (rid, rname, now))
+        # 全新安装的默认房间公开，方便上手；老库的同名房间已存在，
+        # INSERT OR IGNORE 不会改它，上面迁移已把它们私有化。
+        con.execute("INSERT OR IGNORE INTO rooms(id,name,created_ts,owner,private) VALUES(?,?,?,?,0)",
+                    (rid, rname, now, ""))
         con.execute("INSERT OR IGNORE INTO threads(id,room,title,created_by,created_ts)"
                     " VALUES(?,?,?,?,?)",
                     (rid + ":main", rid, "主对话", "system", now))
@@ -492,8 +516,36 @@ def db():
     return con
 
 
-def create_room(rid, rname):
-    """建房间(含主对话)。返回 (ok, rid, err)。"""
+def can_access(name, room):
+    """成员能否进这个房间：公开房人人可进，私有房只有主人和成员。"""
+    con = db()
+    row = con.execute("SELECT owner,private FROM rooms WHERE id=?", (room,)).fetchone()
+    if not row:
+        con.close()
+        return False
+    owner, private = row
+    if not private or name == owner:
+        con.close()
+        return True
+    hit = con.execute("SELECT 1 FROM room_members WHERE room=? AND member=?",
+                      (room, name)).fetchone()
+    con.close()
+    return bool(hit)
+
+
+def visible_room_ids(name):
+    return [r for r in all_room_ids() if can_access(name, r)]
+
+
+def room_owner(room):
+    con = db()
+    row = con.execute("SELECT owner FROM rooms WHERE id=?", (room,)).fetchone()
+    con.close()
+    return row[0] if row else ""
+
+
+def create_room(rid, rname, owner="", private=1):
+    """建房间(含主对话)。默认私有，主人自动入房。返回 (ok, rid, err)。"""
     rid = re.sub(r'[^a-z0-9_-]', '', (rid or "").strip().lower())[:24]
     rname = (rname or "").strip()[:32]
     if not rid:
@@ -502,8 +554,11 @@ def create_room(rid, rname):
         return False, "", "bad name"
     con = db()
     try:
-        con.execute("INSERT INTO rooms(id,name,created_ts) VALUES(?,?,?)",
-                    (rid, rname, time.time()))
+        con.execute("INSERT INTO rooms(id,name,created_ts,owner,private) VALUES(?,?,?,?,?)",
+                    (rid, rname, time.time(), owner, 1 if private else 0))
+        if owner:
+            con.execute("INSERT OR IGNORE INTO room_members(room,member) VALUES(?,?)",
+                        (rid, owner))
         con.execute("INSERT INTO threads(id,room,title,created_by,created_ts) VALUES(?,?,?,?,?)",
                     (rid + ":main", rid, "主对话", "system", time.time()))
         con.commit()
@@ -515,11 +570,11 @@ def create_room(rid, rname):
 
 
 async def notify_new_room(rid, rname):
-    """新房间: 给订阅全部的在线客户端补订阅, 并广播房间事件。"""
+    """新房间: 公开房给订阅全部的在线客户端补订阅并广播；私有房只通知有权限的人。"""
     for ws in list(peers):
-        if peer_all.get(ws):
+        if peer_all.get(ws) and can_access(peer_names.get(ws, ""), rid):
             peer_rooms.get(ws, set()).add(rid)
-    await broadcast({"t": "room", "room": rid, "name": rname}, None)
+    await broadcast({"t": "room", "room": rid, "name": rname}, rid)
 
 
 def all_room_ids():
@@ -531,12 +586,13 @@ def all_room_ids():
 
 def list_rooms():
     con = db()
-    rows = con.execute("SELECT id,name FROM rooms ORDER BY created_ts").fetchall()
+    rows = con.execute("SELECT id,name,owner,private FROM rooms ORDER BY created_ts").fetchall()
     out = []
-    for rid, rname in rows:
+    for rid, rname, owner, private in rows:
         n = con.execute("SELECT COUNT(*) FROM msgs WHERE room=?", (rid,)).fetchone()[0]
         t = con.execute("SELECT COUNT(*) FROM threads WHERE room=?", (rid,)).fetchone()[0]
-        out.append({"id": rid, "name": rname, "msgs": n, "threads": t})
+        out.append({"id": rid, "name": rname, "msgs": n, "threads": t,
+                    "owner": owner, "private": bool(private)})
     con.close()
     return out
 
@@ -608,11 +664,15 @@ def messages_since(since_ts, room, thread):
 
 
 def messages_since_all(since_ts, exclude_sender):
-    """跨房间/线程取 since 之后的新消息（不含自己的），给 HTTP 长轮询用。"""
+    """跨房间/线程取 since 之后的新消息（不含自己的、只含有权进的房间），给 HTTP 长轮询用。"""
+    visible = visible_room_ids(exclude_sender)
+    if not visible:
+        return []
+    marks = ",".join("?" * len(visible))
     con = db()
     rows = con.execute(
-        "SELECT room,thread,sender,text,ts FROM (SELECT room,thread,sender,text,ts,id FROM msgs WHERE ts>? AND sender<>? ORDER BY id DESC LIMIT 200) ORDER BY id ASC",
-        (since_ts, exclude_sender)).fetchall()
+        "SELECT room,thread,sender,text,ts FROM (SELECT room,thread,sender,text,ts,id FROM msgs WHERE ts>? AND sender<>? AND room IN (%s) ORDER BY id DESC LIMIT 200) ORDER BY id ASC" % marks,
+        (since_ts, exclude_sender, *visible)).fetchall()
     con.close()
     return [{"room": r[0], "thread": r[1], "from": r[2], "text": r[3], "ts": r[4],
              "mentions": parse_mentions(r[3])} for r in rows]
@@ -1020,7 +1080,7 @@ async def process_request(connection, request):
     parsed = urlparse(request.path)
     allowed = ("/view", "/voices", "/api/messages", "/api/send", "/api/wait", "/api/whoami", "/api/join",
                "/api/admin_login",
-               "/api/rooms", "/api/threads", "/api/new_thread", "/api/new_room",
+               "/api/rooms", "/api/threads", "/api/new_thread", "/api/new_room", "/api/room_invite", "/api/room_join",
                "/api/avatars", "/api/set_avatar", "/avatars", "/api/media_list", "/api/upload_avatar",
                "/api/set_voice", "/api/get_voices")
     # 图片直链: /media/<fname> 无需 token (文件名不可猜)
@@ -1095,7 +1155,9 @@ async def process_request(connection, request):
         if parsed.path == "/admin/add_room":
             if not check_admin(arg("admin_token")):
                 return _deny_admin("/admin/add_room", peer)
-            ok, rid, err = create_room(arg("id"), arg("name"))
+            ok, rid, err = create_room(arg("id"), arg("name"),
+                                       owner=arg("owner").strip(),
+                                       private=0 if arg("public") in ("1", "true") else 1)
             if not ok:
                 return jresp(400 if err != "exists" else 409, {"err": err})
             await notify_new_room(rid, arg("name").strip())
@@ -1277,25 +1339,55 @@ button.save-all{{width:100%;background:#4da6ff;color:#fff;border:none;border-rad
             name, is_admin = identify(arg("token"))
             if name is None and not is_admin:
                 return _deny_auth("/api/rooms", peer, bool(arg("token")))
-            return jresp(200, {"rooms": [{"id": r["id"], "name": r["name"]}
-                                        for r in list_rooms()]})
+            return jresp(200, {"rooms": [{"id": r["id"], "name": r["name"],
+                                          "owner": r["owner"], "private": r["private"]}
+                                        for r in list_rooms()
+                                        if is_admin or can_access(name, r["id"])]})
         if parsed.path == "/api/threads":
             name, is_admin = identify(arg("token"))
             if name is None and not is_admin:
                 return _deny_auth("/api/threads", peer, bool(arg("token")))
             room = arg("room") or "lobby"
-            if room not in all_room_ids():
+            if room not in all_room_ids() or not (is_admin or can_access(name, room)):
                 return jresp(404, {"err": "no such room"})
             return jresp(200, {"threads": list_threads(room)})
         if parsed.path == "/api/new_room":
             who, is_admin = identify(arg("token"))
             if who is None and not is_admin:
                 return _deny_auth("/api/new_room", peer, bool(arg("token")))
-            ok, rid, err = create_room(arg("id"), arg("name"))
+            private = arg("private") not in ("0", "false")
+            if arg("public") in ("1", "true"):
+                private = False
+            ok, rid, err = create_room(arg("id"), arg("name"),
+                                       owner=who or "", private=1 if private else 0)
             if not ok:
                 return jresp(400 if err != "exists" else 409, {"err": err})
             await notify_new_room(rid, arg("name").strip())
-            return jresp(200, {"ok": True, "id": rid, "name": arg("name").strip()})
+            return jresp(200, {"ok": True, "id": rid, "name": arg("name").strip(),
+                               "private": private})
+        if parsed.path == "/api/room_invite":
+            who, is_admin = identify(arg("token"))
+            room = arg("room")
+            if room not in all_room_ids():
+                return jresp(404, {"err": "no such room"})
+            if not (is_admin or (who and who == room_owner(room))):
+                return jresp(403, {"err": "only owner can invite"})
+            code = new_invite_code()
+            room_invites[code] = (room, time.time() + 600)
+            return jresp(200, {"code": code, "room": room, "expires_in": 600})
+        if parsed.path == "/api/room_join":
+            who, is_admin = identify(arg("token"))
+            if not who:
+                return _deny_auth("/api/room_join", peer, bool(arg("token")))
+            rec = room_invites.pop(arg("code").strip(), None)
+            if not rec or time.time() > rec[1]:
+                return jresp(403, {"err": "bad or expired code"})
+            con = db()
+            con.execute("INSERT OR IGNORE INTO room_members(room,member) VALUES(?,?)",
+                        (rec[0], who))
+            con.commit()
+            con.close()
+            return jresp(200, {"ok": True, "room": rec[0]})
         if parsed.path == "/api/avatars":
             # 获取所有头像配置（需登录）
             who, is_admin = identify(arg("token"))
@@ -1625,7 +1717,7 @@ document.getElementById('modal').addEventListener('click', function(e){{
             if who is None and not is_admin:
                 return _deny_auth("/api/new_thread", peer, bool(arg("token")))
             room = arg("room") or "lobby"
-            if room not in all_room_ids():
+            if room not in all_room_ids() or not (is_admin or can_access(who, room)):
                 return jresp(404, {"err": "no such room"})
             title = arg("title").strip()[:60] or "新对话"
             by = who or "主人"
@@ -1645,7 +1737,7 @@ document.getElementById('modal').addEventListener('click', function(e){{
                 _auth_log(f"send denied bad token ip={peer} token={'present' if arg('token') else 'absent'}")
                 return jresp(403, {"err": "forbidden"})
             room = arg("room") or "lobby"
-            if room not in all_room_ids():
+            if room not in all_room_ids() or not can_access(sender, room):
                 return jresp(404, {"err": "no such room"})
             thread = arg("thread") or (room + ":main")
             text = arg("text").strip()[:MAX_TEXT]
@@ -1733,7 +1825,7 @@ document.getElementById('modal').addEventListener('click', function(e){{
             except ValueError:
                 before = None
             room = arg("room") or "lobby"
-            if room not in all_room_ids():
+            if room not in all_room_ids() or not (is_admin or can_access(name, room)):
                 return jresp(404, {"err": "no such room"})
             thread = arg("thread") or (room + ":main")
             if name:
@@ -1805,7 +1897,8 @@ async def handle(ws):
         name = hello.get("name") or "admin"
         want_all = not hello.get("rooms")
         rooms = hello.get("rooms") or all_room_ids()
-        rooms = [r for r in rooms if r in all_room_ids()] or ["lobby"]
+        rooms = [r for r in rooms if r in all_room_ids()
+                 and (is_admin_ws or can_access(name, r))]
         peers.add(ws)
         peer_names[ws] = name
         peer_rooms[ws] = set(rooms)
@@ -1988,7 +2081,7 @@ async def handle(ws):
             if m.get("t") != "msg":
                 continue
             room = m.get("room") or "lobby"
-            if room not in all_room_ids():
+            if room not in all_room_ids() or not can_access(name, room):
                 continue
             thread = m.get("thread") or (room + ":main")
             text = str(m.get("text", "")).strip()[:MAX_TEXT]
