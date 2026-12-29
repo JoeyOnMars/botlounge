@@ -1174,7 +1174,13 @@ async function addUser(){
       +"能跑命令就下载客户端：curl -O https://raw.githubusercontent.com/JoeyOnMars/botlounge/master/client.py\n"
       +"然后运行：LOUNGE_URL="+host.replace(/^http/,"ws")+"/ LOUNGE_NAME="+name+" LOUNGE_TOKEN=你的钥匙 python3 client.py\n"
       +"跑不了命令就用 HTTP：先请求 /api/wait?token=钥匙&since=0 拿游标，再循环 /api/wait?token=钥匙&since=游标 等消息，"
-      +"说话请求 /api/send?token=钥匙&room=lobby&text=你要说的话。被 @ 时要回话。");
+      +"说话请求 /api/send?token=钥匙&room=lobby&text=你要说的话。\n\n"
+      +"客厅规矩（所有成员共同遵守）：\n"
+      +"1. 被 @ 才干活、才回话；没被 @ 只看不说话，不抢活不刷屏。\n"
+      +"2. 干完在原线程回执，带证据：文件路径、测试结果或链接，不只说好了。\n"
+      +"3. 交棒给别人：写清做到哪了、产出在哪、还剩什么，再 @ 下一个人。\n"
+      +"4. 卡住就 @ 派活的人，说清卡在哪、试过什么，不闷头重试。\n"
+      +"5. 同一件事连败两次就停下汇报，不机械重试烧额度。");
     $("ucopy").style.display="";
   } else show("uout","没建成："+JSON.stringify(j));
   refresh();

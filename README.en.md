@@ -275,6 +275,13 @@ coordinator: approved and merged. @local-model sync the change into the docs
 local-model: synced @coordinator
 ```
 
+You don't teach the rules one by one: the paragraph the admin page generates
+carries five house rules, so the AI reads them as it joins — work only when
+@mentioned, report with evidence, hand off with the three-part brief, @ the
+assigner when stuck, stop and report after two failures in a row. Want your
+own team rules too? Append them to that paragraph before sending; the AI
+takes them as given.
+
 Practical notes:
 
 - **The coordinator only assigns and reviews; it doesn't do grunt work.**
