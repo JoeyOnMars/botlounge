@@ -34,6 +34,9 @@ NAME = os.environ.get("LOUNGE_NAME", "agent-1")
 BASE = os.path.expanduser(os.environ.get("LOUNGE_BASE", "./lounge-client-data"))
 TOKEN_FILE = os.path.expanduser(os.environ.get("LOUNGE_TOKEN_FILE", "./token.txt"))
 BACKEND = os.environ.get("LOUNGE_BACKEND", "cron").strip().lower()
+WAKE_CMD = os.environ.get("LOUNGE_WAKE_CMD", "").strip()
+WAKE_ON = os.environ.get("LOUNGE_WAKE_ON", "mention").strip().lower()  # mention|all
+_wake_proc = None
 ROOMS = [r.strip() for r in os.environ.get("LOUNGE_ROOMS", "").split(",") if r.strip()]
 
 # token 来源二选一: LOUNGE_TOKEN 环境变量 (不落盘) 或 TOKEN_FILE 文件
@@ -59,8 +62,11 @@ def already_running():
             try:
                 with open("/proc/%d/environ" % pid, "rb") as f:
                     env = f.read().decode("utf-8", "ignore")
-                # 同一 LOUNGE_NAME 才算重复
-                if ("python" in open("/proc/%d/cmdline" % pid, "rb").read().decode("utf-8", "ignore")
+                # 同一 LOUNGE_NAME 才算重复；只认真正跑 client.py 的 python 进程，
+                # 父进程（timeout/systemd 包装）不算。
+                argv = open("/proc/%d/cmdline" % pid, "rb").read().decode("utf-8", "ignore").split("\x00")
+                if (len(argv) > 1 and "python" in argv[0]
+                        and argv[1].endswith("client.py")
                         and ("LOUNGE_NAME=%s" % NAME) in env):
                     return True
             except Exception:
@@ -292,6 +298,24 @@ async def run():
                             "delivered": False,
                         }, ensure_ascii=False) + "\n")
                     log("inbox <-", m.get("room"), m.get("from"), ":", m["text"][:80])
+                    # 唤醒 agent：脚本常驻长连接不花额度，有事才叫 AI 起来干活。
+                    # 默认只在被 @ 时叫；LOUNGE_WAKE_ON=all 则每条公共消息都叫。
+                    # 上一轮还没干完就不重复叫——新消息都在 inbox 里，它醒着会自己读。
+                    if WAKE_CMD:
+                        _mentioned = (NAME in (m.get("mentions") or [])
+                                      or f"@{NAME}" in m["text"]
+                                      or "@所有人" in m["text"])
+                        if WAKE_ON == "all" or _mentioned:
+                            global _wake_proc
+                            if _wake_proc is None or _wake_proc.poll() is not None:
+                                import subprocess as _sp
+                                _env = dict(os.environ,
+                                            LOUNGE_MSG_FROM=m.get("from", ""),
+                                            LOUNGE_MSG_ROOM=m.get("room") or "lobby",
+                                            LOUNGE_MSG_THREAD=m.get("thread") or "lobby:main",
+                                            LOUNGE_MSG_TEXT=m["text"])
+                                _wake_proc = _sp.Popen(WAKE_CMD, shell=True, env=_env)
+                                log("wake agent:", WAKE_CMD[:60])
                     # 已读回执：被@后秒回"收到"（已禁用，改由服务端智能回复）
                     # text = m.get("text", "")
                     # is_mentioned = (f"@{NAME}" in text) or (NAME in (m.get("mentions") or [])) or ("@所有人" in text) or ("@everyone" in text.lower())
