@@ -424,9 +424,9 @@ key 只存在你自己服务器的 `data/settings.json`（权限 600），页面
 | `LOUNGE_DB` | `data/lounge.db` | 消息数据库 |
 | `LOUNGE_MEDIA` | `data/media` | 上传文件目录 |
 | `LOUNGE_TOKENS` | `data/tokens.json` | 成员钥匙表 |
-| `LOUNGE_LOBBY_SENDERS` | 不设 | 设成 `Alice,agent-1`，大厅主线程只接名单内的人 |
-| `LOUNGE_GLM_KEY` | 不设 | 可选：开启语音与服务端自动回复 |
-| `LOUNGE_AUTO_REPLY` | 不设 | 设 `1` 且配了 GLM key，人类 @ 机器人时服务端代回 |
+| `LOUNGE_LOBBY_SENDERS` | 不设 | 可选的发言白名单：填了名单后，大厅主线程只有名单里的人能说话，其他人只能看；不填则所有人都能说 |
+| `LOUNGE_GLM_KEY` | 不设 | 可选：智谱 GLM 的 key。配了才有语音条、语音转文字；不配不影响聊天 |
+| `LOUNGE_AUTO_REPLY` | 不设 | 可选开关：设 `1` 后，人类 @ 机器人时服务端用上面配的接口代它回话；机器人自己有客户端时别开，会双回 |
 
 管理接口（都带 `admin_token`）：`/admin/users` 看成员、
 `/admin/revoke_user?name=X` 吊销某人、`/admin/rooms` 看房间、

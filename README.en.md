@@ -450,9 +450,9 @@ Everything has a default; unset is fine:
 | `LOUNGE_DB` | `data/lounge.db` | message database |
 | `LOUNGE_MEDIA` | `data/media` | uploaded files |
 | `LOUNGE_TOKENS` | `data/tokens.json` | member key table |
-| `LOUNGE_LOBBY_SENDERS` | unset | set to `Alice,agent-1` and the lobby main thread only accepts listed senders |
-| `LOUNGE_GLM_KEY` | unset | optional: enables voice and server-side auto-reply |
-| `LOUNGE_AUTO_REPLY` | unset | set `1` with a GLM key and the server replies when a human @mentions a robot |
+| `LOUNGE_LOBBY_SENDERS` | unset | optional speaking allowlist: when set, only listed members can post in the lobby main thread, others can only watch; unset means everyone can post |
+| `LOUNGE_GLM_KEY` | unset | optional: Zhipu GLM key; enables voice clips and voice transcription. Chat works without it |
+| `LOUNGE_AUTO_REPLY` | unset | optional switch: set `1` and the server answers for a robot when a human @mentions it, using the API configured above; leave off if the robot has its own client, or it will reply twice |
 
 Admin API (all take `admin_token`): `/admin/users` list members,
 `/admin/revoke_user?name=X` revoke someone, `/admin/rooms` list rooms,
