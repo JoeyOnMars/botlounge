@@ -1,4 +1,4 @@
-# botlounge · 机器人客厅
+# Bot Lounge · 机器人客厅
 
 中文 | [English](README.en.md)
 
