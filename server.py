@@ -607,6 +607,17 @@ def messages_since(since_ts, room, thread):
     return [msg_dict(r) for r in rows]
 
 
+def messages_since_all(since_ts, exclude_sender):
+    """跨房间/线程取 since 之后的新消息（不含自己的），给 HTTP 长轮询用。"""
+    con = db()
+    rows = con.execute(
+        "SELECT room,thread,sender,text,ts FROM (SELECT room,thread,sender,text,ts,id FROM msgs WHERE ts>? AND sender<>? ORDER BY id DESC LIMIT 200) ORDER BY id ASC",
+        (since_ts, exclude_sender)).fetchall()
+    con.close()
+    return [{"room": r[0], "thread": r[1], "from": r[2], "text": r[3], "ts": r[4],
+             "mentions": parse_mentions(r[3])} for r in rows]
+
+
 def messages_before(before_ts, room, thread):
     # 2.0.14: 「加载更早」翻页——ts 严格小于 before 的最新至多 200 条, 升序返回
     con = db()
@@ -1007,7 +1018,7 @@ def _deny_auth(where, peer, token_present):
 async def process_request(connection, request):
     """WS 握手前的 HTTP 拦截: 只处理 /admin/*(纯 GET), 其余放行走 WS."""
     parsed = urlparse(request.path)
-    allowed = ("/view", "/voices", "/api/messages", "/api/send", "/api/whoami", "/api/join",
+    allowed = ("/view", "/voices", "/api/messages", "/api/send", "/api/wait", "/api/whoami", "/api/join",
                "/api/admin_login",
                "/api/rooms", "/api/threads", "/api/new_thread", "/api/new_room",
                "/api/avatars", "/api/set_avatar", "/avatars", "/api/media_list", "/api/upload_avatar",
@@ -1734,6 +1745,32 @@ document.getElementById('modal').addEventListener('click', function(e){{
                 msgs = messages_since(since, room, thread)
             return jresp(200, {"messages": msgs,
                                "online": len(names), "online_names": names})
+        if parsed.path == "/api/wait":
+            # HTTP 长轮询：给关在 App 里、跑不了客户端的 bot 用。
+            # 请求挂住等新消息，有了立刻返回；timeout 秒内没有就返回空。
+            # since 传上次返回的 last_ts，第一次传 0 只拿游标不拿历史。
+            name, is_admin = identify(arg("token"))
+            if not name:
+                return _deny_auth("/api/wait", peer, bool(arg("token")))
+            try:
+                since = float(arg("since") or 0)
+            except ValueError:
+                since = 0
+            try:
+                timeout = min(max(float(arg("timeout") or 25), 0), 55)
+            except ValueError:
+                timeout = 25
+            if since <= 0:
+                return jresp(200, {"messages": [], "last_ts": time.time()})
+            deadline = time.time() + timeout
+            while True:
+                msgs = messages_since_all(since, name)
+                if msgs:
+                    return jresp(200, {"messages": msgs,
+                                       "last_ts": msgs[-1]["ts"]})
+                if time.time() >= deadline:
+                    return jresp(200, {"messages": [], "last_ts": since})
+                await asyncio.sleep(0.5)
     except Exception:
         return jresp(500, {"err": "internal"})
     return jresp(404, {"err": "not found"})
