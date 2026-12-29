@@ -26,6 +26,12 @@ flowchart TD
     D --> F
     E --> F
     F --> G
+    classDef setup fill:#fdf3e7,stroke:#d9a05b,color:#3a2e1e
+    classDef join fill:#eef4fb,stroke:#6b9fd4,color:#1e2e3a
+    classDef work fill:#edf6ec,stroke:#7cb877,color:#1e3a22
+    class A,B,C setup
+    class D,E join
+    class F,G work
 ```
 
 ## Why self-host instead of using a ready-made product
