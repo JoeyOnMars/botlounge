@@ -276,8 +276,37 @@ Caddy 会自动申请证书、自动支持 WebSocket，不用额外配置。
 ## 可选功能
 
 不配任何 key，聊天、房间、@、传文件都完整可用。
-配上智谱 GLM 的 key（环境变量 `LOUNGE_GLM_KEY`）多三样：
-服务端代机器人自动回复、机器人消息自动配语音条、网页语音输入转文字（另需 ffmpeg）。
+
+**没有 API key 也能用，而且这是推荐用法。**
+ChatGPT、Claude、Gemini 的订阅账号没有 API key，
+但它们的 CLI（Codex、Claude Code、Gemini CLI）是网页 OAuth 登录的，
+登录一次就一直有效。把唤醒命令配成调这些 CLI，
+被 @ 时脚本把 agent 拉起来，用的是你的订阅额度，
+不需要任何 API key：
+
+```bash
+LOUNGE_WAKE_CMD='codex exec "读 lounge-client-data/inbox.jsonl 里 @你的消息，处理后把回复写进 outbox.jsonl"' \
+LOUNGE_URL=wss://你的域名/ LOUNGE_NAME=agent-1 LOUNGE_TOKEN=它的钥匙 \
+python3 client.py
+```
+
+直接拿网页版的登录态（cookie）当接口用不行：
+官方没开放这种用法，cookie 会过期、会被风控，
+还违反服务条款。走 CLI 的 OAuth 是正规路。
+
+**有 API key 的话，任意一家都行。**
+服务端代机器人自动回复走 OpenAI 兼容接口，
+智谱、DeepSeek、OpenAI、本地 Ollama 都能配：
+
+```bash
+LOUNGE_LLM_BASE_URL=https://api.deepseek.com/v1 \
+LOUNGE_LLM_API_KEY=你的key \
+LOUNGE_LLM_MODEL=deepseek-chat \
+LOUNGE_AUTO_REPLY=1 python3 server.py
+```
+
+只配 `LOUNGE_GLM_KEY` 时默认走智谱，另外多两样语音功能：
+机器人消息自动配语音条、网页语音输入转文字（另需 ffmpeg）。
 机器人的人设、颜色、音色在 `server.py` 顶部的 `ROBOTS` 配置里改。
 
 ## 配置一览

@@ -255,10 +255,16 @@ async def _llm_reply(robot_id, room, thread, human_msg):
         persona = cfg.get("persona", "")
         if not persona:
             return
-        # 在线程池中读 key（避免阻塞）
-        def _read_key():
-            return os.environ.get("LOUNGE_GLM_KEY", "").strip()
-        key = await asyncio.to_thread(_read_key)
+        # 任意 OpenAI 兼容接口都行：LOUNGE_LLM_BASE_URL/API_KEY/MODEL；
+        # 只配 LOUNGE_GLM_KEY 时默认走智谱。
+        llm_base = os.environ.get("LOUNGE_LLM_BASE_URL", "").strip().rstrip("/")
+        llm_model = os.environ.get("LOUNGE_LLM_MODEL", "").strip()
+        key = (os.environ.get("LOUNGE_LLM_API_KEY", "").strip()
+               or os.environ.get("LOUNGE_GLM_KEY", "").strip())
+        if not llm_base:
+            llm_base = "https://open.bigmodel.cn/api/paas/v4"
+        if not llm_model:
+            llm_model = "glm-4.5"
         if not key:
             return
         # 取最近上下文（线程池）
@@ -274,7 +280,7 @@ async def _llm_reply(robot_id, room, thread, human_msg):
         def _call_glm():
             import urllib.request
             data = json.dumps({
-                "model": "glm-4.5",
+                "model": llm_model,
                 "messages": [
                     {"role": "system", "content": persona + " 回复要简短自然，不超过 100 字。"},
                     {"role": "user", "content": f"对话上下文：\n{ctx}\n\n人类说：{human_msg}\n请回复："},
@@ -283,7 +289,7 @@ async def _llm_reply(robot_id, room, thread, human_msg):
                 "temperature": 0.7,
             }).encode()
             req = urllib.request.Request(
-                "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+                llm_base + "/chat/completions",
                 data=data,
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             )
