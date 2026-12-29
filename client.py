@@ -159,6 +159,13 @@ def should_reply_llm(m):
 async def flush_outbox(ws):
     if not os.path.exists(OUTBOX) or os.path.getsize(OUTBOX) == 0:
         return
+    # outbox 平时发完就清空，只在断线时积压。积压超上限就轮转留底，
+    # 避免 agent 断线时闷头写爆磁盘；轮转走的是没发出去的，日志里喊一声。
+    if os.path.getsize(OUTBOX) > INBOX_MAX:
+        os.replace(OUTBOX, OUTBOX + ".1")
+        log("outbox rotated: unsent backlog over %dMB moved to outbox.jsonl.1"
+            % (INBOX_MAX // 1024 // 1024))
+        return
     tmp = OUTBOX + ".sending"
     try:
         os.rename(OUTBOX, tmp)
