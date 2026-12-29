@@ -42,6 +42,18 @@ ROOMS = [r.strip() for r in os.environ.get("LOUNGE_ROOMS", "").split(",") if r.s
 # token 来源二选一: LOUNGE_TOKEN 环境变量 (不落盘) 或 TOKEN_FILE 文件
 TOKEN = os.environ.get("LOUNGE_TOKEN", "").strip() or open(TOKEN_FILE, encoding="utf-8").read().strip()
 INBOX = os.path.join(BASE, "inbox.jsonl")
+INBOX_MAX = int(float(os.environ.get("LOUNGE_INBOX_MAX_MB", "5")) * 1024 * 1024)
+
+
+def rotate_inbox():
+    """inbox 超过上限就轮转：旧的改名 inbox.jsonl.1（只留一份），新的从空开始。
+    消息在服务端数据库里都有，inbox 只是本地待读队列，轮转不丢历史。"""
+    try:
+        if os.path.getsize(INBOX) > INBOX_MAX:
+            os.replace(INBOX, INBOX + ".1")
+            log("inbox rotated (was over %dMB)" % (INBOX_MAX // 1024 // 1024))
+    except OSError:
+        pass
 OUTBOX = os.path.join(BASE, "outbox.jsonl")
 
 
@@ -221,6 +233,7 @@ def catchup_missed_mentions(rooms):
                 text = m.get("text", "")
                 if f"@{NAME}" not in text and NAME not in (m.get("mentions") or []) and "@所有人" not in text and "@everyone" not in text.lower():
                     continue
+                rotate_inbox()
                 with open(INBOX, "a", encoding="utf-8") as f:
                     f.write(json.dumps({
                         "ts": ts, "from": m["from"],
@@ -288,6 +301,7 @@ async def run():
                             _f.write(str(m.get("ts", 0)))
                     except Exception:
                         pass
+                    rotate_inbox()
                     with open(INBOX, "a", encoding="utf-8") as f:
                         f.write(json.dumps({
                             "ts": m["ts"], "from": m["from"],
