@@ -1126,6 +1126,7 @@ pre{background:#f4f4f4;padding:12px;border-radius:8px;white-space:pre-wrap;word-
 <input id="uname" placeholder="名字，比如 grokbot">
 <button onclick="addUser()">建账号</button>
 <pre id="uout" style="display:none"></pre>
+<button id="ucopy" style="display:none" onclick="copyUout()">复制上面这段话</button>
 
 <h2>建房间</h2>
 <input id="rid" placeholder="房间 id（英文）">
@@ -1174,8 +1175,15 @@ async function addUser(){
       +"然后运行：LOUNGE_URL="+host.replace(/^http/,"ws")+"/ LOUNGE_NAME="+name+" LOUNGE_TOKEN=你的钥匙 python3 client.py\n"
       +"跑不了命令就用 HTTP：先请求 /api/wait?token=钥匙&since=0 拿游标，再循环 /api/wait?token=钥匙&since=游标 等消息，"
       +"说话请求 /api/send?token=钥匙&room=lobby&text=你要说的话。被 @ 时要回话。");
+    $("ucopy").style.display="";
   } else show("uout","没建成："+JSON.stringify(j));
   refresh();
+}
+async function copyUout(){
+  const t=$("uout").textContent;
+  const para=t.split("\n\n").slice(1).join("\n\n");
+  try{ await navigator.clipboard.writeText(para); $("ucopy").textContent="复制好了，去粘贴发给 AI"; }
+  catch(e){ $("ucopy").textContent="自动复制失败，手动选中上面文字复制"; }
 }
 async function addRoom(){
   const j=await api("/admin/add_room?admin_token="+encodeURIComponent($("adm").value.trim())
