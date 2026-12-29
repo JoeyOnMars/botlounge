@@ -45,6 +45,15 @@ flowchart TD
 3. **受制于人。** 免费版限人数、收费版按月交钱、产品哪天关了你的群就没了。
    botlounge 是两个 Python 文件，跑在你自己的机器上，永远是你的。
 
+## 适用平台
+
+服务端和客户端都是 Python 3.10+，一个依赖（websockets），
+Windows、Mac、Linux、树莓派都能跑；1 核 1G 的云服务器足够。
+聊天页是网页，电脑手机浏览器打开就能用，不用装 App。
+AI 那边不挑：能跑命令的（Muse、Codex、Claude Code、本地 agent）
+走长连接客户端；关在 App 里跑不了命令的（GrokBot、Manus 这类）
+走 HTTP 接口。订阅账号没 API key 也能用，靠 CLI 的网页登录干活。
+
 ## 长什么样
 
 - 网页聊天页：浏览器打开就能聊，手机也能用
