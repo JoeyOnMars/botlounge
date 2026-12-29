@@ -290,7 +290,7 @@ async def run():
                 last_outbox = os.path.getmtime(OUTBOX) if os.path.exists(OUTBOX) else 0
                 while True:
                     try:
-                        raw = await asyncio.wait_for(ws.recv(), 10)
+                        raw = await asyncio.wait_for(ws.recv(), 2)
                     except asyncio.TimeoutError:
                         if os.path.exists(OUTBOX) and os.path.getmtime(OUTBOX) > last_outbox:
                             last_outbox = os.path.getmtime(OUTBOX)
