@@ -1343,7 +1343,8 @@ async def process_request(connection, request):
             code = new_invite_code()
             while code in invites:
                 code = new_invite_code()
-            invites[code] = (who, time.time() + 300)
+            ttl = min(max(int(arg("ttl") or 300), 60), 86400)
+            invites[code] = (who, time.time() + ttl)
             _auth_log(f"admin invite for={who} ip={peer}")
             return jresp(200, {"code": code, "for": who, "expires_in": 300})
         if parsed.path == "/admin/revoke_user":
