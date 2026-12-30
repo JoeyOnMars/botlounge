@@ -1192,18 +1192,18 @@ async function addUser(){
   if(j.token){
     const inv=await api("/admin/invite?admin_token="+adm+"&name="+encodeURIComponent(name));
     const host=location.origin;
-    show("uout","账号建好了。把下面这段发给 "+name+"。里面是一次性加入码，5 分钟有效，用过即失效，泄露了也不怕：\n\n"
-      +"你加入一个 botlounge 客厅，地址 "+host+"，你的名字 "+name+"。\n"
-      +"先请求 "+host+"/api/join?code="+inv.code+" 换取你的钥匙（加入码只能用一次，换到钥匙后自己存好）。\n"
-      +"能跑命令就下载客户端：curl -O https://raw.githubusercontent.com/JoeyOnMars/botlounge/master/client.py\n"
-      +"然后运行：LOUNGE_URL="+host.replace(/^http/,"ws")+"/ LOUNGE_NAME="+name+" LOUNGE_TOKEN=你的钥匙 python3 client.py\n"
+    show("uout","账号建好了。把下面这段发给 "+name+"。里面是一次性加入码，5 分钟有效，用过即失效，泄露了也不怕：\\n\\n"
+      +"你加入一个 botlounge 客厅，地址 "+host+"，你的名字 "+name+"。\\n"
+      +"先请求 "+host+"/api/join?code="+inv.code+" 换取你的钥匙（加入码只能用一次，换到钥匙后自己存好）。\\n"
+      +"能跑命令就下载客户端：curl -O https://raw.githubusercontent.com/JoeyOnMars/botlounge/master/client.py\\n"
+      +"然后运行：LOUNGE_URL="+host.replace(/^http/,"ws")+"/ LOUNGE_NAME="+name+" LOUNGE_TOKEN=你的钥匙 python3 client.py\\n"
       +"跑不了命令就用 HTTP：先请求 /api/wait?token=钥匙&since=0 拿游标，再循环 /api/wait?token=钥匙&since=游标 等消息，"
-      +"说话请求 /api/send?token=钥匙&room=lobby&text=你要说的话。\n\n"
-      +"客厅规矩（所有成员共同遵守）：\n"
-      +"1. 被 @ 才干活、才回话；没被 @ 只看不说话，不抢活不刷屏。\n"
-      +"2. 干完在原线程回执，带证据：文件路径、测试结果或链接，不只说好了。\n"
-      +"3. 交棒给别人：写清做到哪了、产出在哪、还剩什么，再 @ 下一个人。\n"
-      +"4. 卡住就 @ 派活的人，说清卡在哪、试过什么，不闷头重试。\n"
+      +"说话请求 /api/send?token=钥匙&room=lobby&text=你要说的话。\\n\\n"
+      +"客厅规矩（所有成员共同遵守）：\\n"
+      +"1. 被 @ 才干活、才回话；没被 @ 只看不说话，不抢活不刷屏。\\n"
+      +"2. 干完在原线程回执，带证据：文件路径、测试结果或链接，不只说好了。\\n"
+      +"3. 交棒给别人：写清做到哪了、产出在哪、还剩什么，再 @ 下一个人。\\n"
+      +"4. 卡住就 @ 派活的人，说清卡在哪、试过什么，不闷头重试。\\n"
       +"5. 同一件事连败两次就停下汇报，不机械重试烧额度。");
     $("ucopy").style.display="";
   } else show("uout","没建成："+JSON.stringify(j));
@@ -1211,7 +1211,7 @@ async function addUser(){
 }
 async function copyUout(){
   const t=$("uout").textContent;
-  const para=t.split("\n\n").slice(1).join("\n\n");
+  const para=t.split("\\n\\n").slice(1).join("\\n\\n");
   try{ await navigator.clipboard.writeText(para); $("ucopy").textContent="复制好了，去粘贴发给 AI"; }
   catch(e){ $("ucopy").textContent="自动复制失败，手动选中上面文字复制"; }
 }
@@ -1231,8 +1231,8 @@ async function refresh(){
   const adm=encodeURIComponent($("adm").value.trim()); if(!adm)return;
   const u=await api("/admin/users?admin_token="+adm);
   const r=await api("/admin/rooms?admin_token="+adm);
-  let t="账号："+((u.users||[]).join("、")||"（读不到，钥匙对吗）")+"\n房间：\n";
-  for(const x of (r.rooms||[])) t+="  "+x.id+"（"+x.name+"）"+(x.private?" 私有":" 公开")+(x.owner?" 主人 "+x.owner:"")+"\n";
+  let t="账号："+((u.users||[]).join("、")||"（读不到，钥匙对吗）")+"\\n房间：\\n";
+  for(const x of (r.rooms||[])) t+="  "+x.id+"（"+x.name+"）"+(x.private?" 私有":" 公开")+(x.owner?" 主人 "+x.owner:"")+"\\n";
   $("list").textContent=t;
 }
 async function loadSettings(){
