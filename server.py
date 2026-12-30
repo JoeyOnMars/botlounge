@@ -590,12 +590,14 @@ def room_owner(room):
 
 def create_room(rid, rname, owner="", private=1):
     """建房间(含主对话)。默认私有，主人自动入房。返回 (ok, rid, err)。"""
-    rid = re.sub(r'[^a-z0-9_-]', '', (rid or "").strip().lower())[:24]
+    rid = (rid or "").strip().lower()
     rname = (rname or "").strip()[:32]
+    if rid and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", rid):
+        return False, "", "房间 id 只能用小写英文、数字、连字符、下划线，1-24 个字符"
     if not rid:
         rid = "r%d%s" % (int(time.time()), secrets.token_hex(2))
     if not rname:
-        return False, "", "bad name"
+        return False, "", "房间名不能为空（显示名，中英文随便写，1-32 字）"
     con = db()
     try:
         con.execute("INSERT INTO rooms(id,name,created_ts,owner,private) VALUES(?,?,?,?,?)",
@@ -1139,14 +1141,14 @@ pre{background:#f4f4f4;padding:12px;border-radius:8px;white-space:pre-wrap;word-
 <span id="admok" class="small"></span>
 
 <h2>建账号（给人或给 AI）</h2>
-<input id="uname" placeholder="名字，比如 grokbot">
+<input id="uname" placeholder="名字，比如 grokbot 或 钢蛋儿"><span class="small">中文、英文、数字、下划线、连字符，1-32 字</span>
 <button onclick="addUser()">建账号</button>
 <pre id="uout" style="display:none"></pre>
 <button id="ucopy" style="display:none" onclick="copyUout()">复制上面这段话</button>
 
 <h2>建房间</h2>
-<input id="rid" placeholder="房间 id（英文）">
-<input id="rname" placeholder="房间名">
+<input id="rid" placeholder="房间 id，比如 dev-room"><span class="small">id 只能小写英文、数字、连字符</span><br>
+<input id="rname" placeholder="房间名，比如 开发间"><span class="small">显示名，中英文随便写</span>
 <label class="small"><input type="checkbox" id="rpub"> 公开房</label>
 <button onclick="addRoom()">建房间</button>
 <pre id="rout" style="display:none"></pre>
@@ -1325,8 +1327,8 @@ async def process_request(connection, request):
             if not check_admin(arg("admin_token")):
                 return _deny_admin("/admin/add_user", peer)
             name = arg("name").strip()
-            if not name or len(name) > 32:
-                return jresp(400, {"err": "bad name"})
+            if not name or len(name) > 32 or not re.fullmatch(r"[\w\-\u4e00-\u9fff]+", name):
+                return jresp(400, {"err": "名字只能用中文、英文、数字、下划线和连字符，1-32 个字符"})
             tokens = load_tokens()
             if name in tokens:
                 return jresp(409, {"err": "exists"})
