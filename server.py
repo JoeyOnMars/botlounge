@@ -456,8 +456,23 @@ peer_names = {}
 peer_rooms = {}
 peer_all = {}
 web_seen = {}
-invites = {}
-room_invites = {}  # code -> (room_id, expire_ts)
+INVITES_PATH = os.path.join(os.path.dirname(TOKENS_PATH) or "data", "invites.json")
+def _load_invites():
+    try:
+        d = json.load(open(INVITES_PATH))
+        now = time.time()
+        return ({k: tuple(v) for k, v in d.get("invites", {}).items() if v[1] > now},
+                {k: tuple(v) for k, v in d.get("room_invites", {}).items() if v[1] > now})
+    except Exception:
+        return {}, {}
+def _save_invites():
+    try:
+        os.makedirs(os.path.dirname(INVITES_PATH) or ".", exist_ok=True)
+        json.dump({"invites": invites, "room_invites": room_invites}, open(INVITES_PATH, "w"))
+        os.chmod(INVITES_PATH, 0o600)
+    except Exception:
+        pass
+invites, room_invites = _load_invites()  # code -> (name|room_id, expire_ts)，落盘，重启不作废
 
 
 def new_invite_code():
@@ -1347,7 +1362,7 @@ async def process_request(connection, request):
             while code in invites:
                 code = new_invite_code()
             ttl = min(max(int(arg("ttl") or 300), 60), 86400)
-            invites[code] = (who, time.time() + ttl)
+            invites[code] = (who, time.time() + ttl); _save_invites()
             _auth_log(f"admin invite for={who} ip={peer}")
             return jresp(200, {"code": code, "for": who, "expires_in": ttl})
         if parsed.path == "/admin/revoke_user":
@@ -1592,13 +1607,13 @@ button.save-all{{width:100%;background:#4da6ff;color:#fff;border:none;border-rad
             if not (is_admin or (who and who == room_owner(room))):
                 return jresp(403, {"err": "only owner can invite"})
             code = new_invite_code()
-            room_invites[code] = (room, time.time() + 600)
+            room_invites[code] = (room, time.time() + 600); _save_invites()
             return jresp(200, {"code": code, "room": room, "expires_in": 600})
         if parsed.path == "/api/room_join":
             who, is_admin = identify(arg("token"))
             if not who:
                 return _deny_auth("/api/room_join", peer, bool(arg("token")))
-            rec = room_invites.pop(arg("code").strip(), None)
+            rec = room_invites.pop(arg("code").strip(), None); _save_invites()
             if not rec or time.time() > rec[1]:
                 return jresp(403, {"err": "bad or expired code"})
             con = db()
@@ -1998,7 +2013,7 @@ document.getElementById('modal').addEventListener('click', function(e){{
             return jresp(200, {"ok": True})
         if parsed.path == "/api/join":
             code = arg("code").strip()
-            rec = invites.pop(code, None)
+            rec = invites.pop(code, None); _save_invites()
             if not rec:
                 _auth_log(f"join denied bad code ip={peer}")
                 return jresp(403, {"err": "bad code"})
