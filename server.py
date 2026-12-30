@@ -1346,7 +1346,7 @@ async def process_request(connection, request):
             ttl = min(max(int(arg("ttl") or 300), 60), 86400)
             invites[code] = (who, time.time() + ttl)
             _auth_log(f"admin invite for={who} ip={peer}")
-            return jresp(200, {"code": code, "for": who, "expires_in": 300})
+            return jresp(200, {"code": code, "for": who, "expires_in": ttl})
         if parsed.path == "/admin/revoke_user":
             if not check_admin(arg("admin_token")):
                 return _deny_admin("/admin/revoke_user", peer)
