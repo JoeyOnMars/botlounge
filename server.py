@@ -1182,7 +1182,8 @@ pre{background:#f4f4f4;padding:12px;border-radius:8px;white-space:pre-wrap;word-
 const $=id=>document.getElementById(id);
 $("adm").value=localStorage.getItem("lounge_admin")||"";
 function saveAdm(){localStorage.setItem("lounge_admin",$("adm").value.trim());$("admok").textContent="记住了";refresh();}
-async function api(path){const r=await fetch(path);return r.json();}
+const BASE=location.pathname.replace(/\/(admin|view)$/,"");
+async function api(path){const r=await fetch(BASE+path);return r.json();}
 function show(id,text){const e=$(id);e.style.display="block";e.textContent=text;}
 async function addUser(){
   const name=$("uname").value.trim(); if(!name)return;
@@ -1474,7 +1475,7 @@ button.save-all{{width:100%;background:#4da6ff;color:#fff;border:none;border-rad
   var qp = new URLSearchParams(location.search);
   var adm = qp.get("admin") || localStorage.getItem("lounge_admin");
   if (!adm) return;
-  fetch("/api/get_voices").then(function(r) {{ return r.json(); }}).then(function(data) {{
+  fetch(BASE+"/api/get_voices").then(function(r) {{ return r.json(); }}).then(function(data) {{
     var panel = document.getElementById("assignPanel");
     var list = document.getElementById("assignList");
     panel.style.display = "block";
@@ -1497,7 +1498,7 @@ button.save-all{{width:100%;background:#4da6ff;color:#fff;border:none;border-rad
     var promises = [];
     selects.forEach(function(sel) {{
       var rid = sel.getAttribute("data-rid");
-      promises.push(fetch("/api/set_voice?token=" + encodeURIComponent(adm2) + "&robot_id=" + rid + "&voice=" + sel.value).then(function(r) {{ return r.json(); }}));
+      promises.push(fetch(BASE+"/api/set_voice?token=" + encodeURIComponent(adm2) + "&robot_id=" + rid + "&voice=" + sel.value).then(function(r) {{ return r.json(); }}));
     }});
     Promise.all(promises).then(function(results) {{
       var ok = results.every(function(d) {{ return d.ok; }});
@@ -1522,7 +1523,7 @@ button.save-all{{width:100%;background:#4da6ff;color:#fff;border:none;border-rad
             avatars_js += "  if(a.type === 'url') return '<img class=\"'+(cls||\"avimg\")+'\" src=\"'+a.value+'\">';\n"
             avatars_js += "  return a.value;\n}"
             # 头像改了不用刷新页面: 每 30 秒拉一次最新头像表 (2026-10-15)
-            avatars_js += "setInterval(async function(){ try{ var tk = localStorage.getItem('lounge_token'); if(!tk) return; var r = await fetch('/api/avatars?token='+encodeURIComponent(tk)); var j = await r.json(); if(j.avatars) AVATARS = j.avatars; }catch(e){} }, 30000);\n"
+            avatars_js += "setInterval(async function(){ try{ var tk = localStorage.getItem('lounge_token'); if(!tk) return; var r = await fetch(BASE+'/api/avatars?token='+encodeURIComponent(tk)); var j = await r.json(); if(j.avatars) AVATARS = j.avatars; }catch(e){} }, 30000);\n"
             # 替换硬编码的头像定义：找到 const AVATAR = 到 function av 结束的花括号
             html = VIEW_HTML
             # 注入机器人动态样式：在 </style> 前插入生成的 CSS
@@ -1842,7 +1843,7 @@ document.getElementById('fileInput').addEventListener('change', function(e){{
     const b64 = dataUrl.split(',')[1];
     // 用 WebSocket 上传（复用聊天发图通道）
     const tk = new URLSearchParams(location.search).get('admin') || token;
-    const ws = new WebSocket(location.protocol.replace('http','ws') + '//' + location.host + '/');
+    const ws = new WebSocket(location.protocol.replace('http','ws') + '//' + location.host + BASE + '/');
     ws.onopen = function(){{
       ws.send(JSON.stringify({{t: 'auth', name: 'admin', token: tk}}));
     }};
@@ -2462,6 +2463,7 @@ function updateThemeBtn(){
   const btn = document.getElementById('themeBtn');
   if(btn) btn.textContent = cur === 'light' ? '🌙 深色' : '☀️ 浅色';
 }
+const BASE = location.pathname.replace(/\/(admin|view)$/, "");
 let token = localStorage.getItem("lounge_token") || "";
 (function(){
   const u = new URLSearchParams(location.search).get("token");
@@ -2475,7 +2477,7 @@ async function ensureLogin(){
   if(adm){
     try{
       const nm = qp.get("name") || "";
-      const r = await fetch("/api/admin_login?admin_token="+encodeURIComponent(adm)+"&name="+encodeURIComponent(nm));
+      const r = await fetch(BASE+"/api/admin_login?admin_token="+encodeURIComponent(adm)+"&name="+encodeURIComponent(nm));
       const j = await r.json();
       if(j.token){ token = j.token; localStorage.setItem("lounge_token", token); localStorage.setItem("lounge_admin", adm); history.replaceState(null,"",location.pathname); return true; }
     }catch(e){}
@@ -2487,7 +2489,7 @@ async function ensureLogin(){
     '<button id="joinbtn">进入客厅</button><div id="joinerr" style="color:#f66;margin-top:8px"></div></div>';
   document.getElementById("joinbtn").onclick = async ()=>{
     const c = document.getElementById("code").value.trim();
-    const r = await fetch("/api/join?code="+encodeURIComponent(c));
+    const r = await fetch(BASE+"/api/join?code="+encodeURIComponent(c));
     const j = await r.json();
     if(j.token){ token = j.token; localStorage.setItem("lounge_token", token); location.reload(); }
     else document.getElementById("joinerr").textContent = "邀请码无效或已过期";
@@ -2567,7 +2569,7 @@ function hl(text){
   return t;
 }
 async function loadRooms(){
-  const r = await fetch("/api/rooms?token="+encodeURIComponent(token));
+  const r = await fetch(BASE+"/api/rooms?token="+encodeURIComponent(token));
   const j = await r.json();
   roomsCache = j.rooms || [];
   window._names = [];
@@ -2583,7 +2585,7 @@ async function loadRooms(){
   window._names = window._names || [];
 }
 async function loadThreads(){
-  const r = await fetch("/api/threads?token="+encodeURIComponent(token)+"&room="+encodeURIComponent(curRoom));
+  const r = await fetch(BASE+"/api/threads?token="+encodeURIComponent(token)+"&room="+encodeURIComponent(curRoom));
   const j = await r.json();
   const sel = document.getElementById("threadsel");
   sel.innerHTML = "";
@@ -2607,7 +2609,7 @@ async function switchRoom(rid){
 async function newRoom(){
   const n = prompt("新房间名字(一个项目一间房)：", "");
   if(n===null || !n.trim()) return;
-  const r = await fetch("/api/new_room?token="+encodeURIComponent(token)+
+  const r = await fetch(BASE+"/api/new_room?token="+encodeURIComponent(token)+
     "&name="+encodeURIComponent(n.trim()));
   const j = await r.json();
   if(j.id){ await loadRooms(); switchRoom(j.id); }
@@ -2616,7 +2618,7 @@ async function newRoom(){
 async function newThread(){
   const t = prompt("新对话标题：", "");
   if(t===null) return;
-  const r = await fetch("/api/new_thread?token="+encodeURIComponent(token)+
+  const r = await fetch(BASE+"/api/new_thread?token="+encodeURIComponent(token)+
     "&room="+encodeURIComponent(curRoom)+"&title="+encodeURIComponent(t||"新对话"));
   const j = await r.json();
   if(j.thread){ curThread = j.thread; lastTs = 0;
@@ -2641,7 +2643,7 @@ async function setupIdentitySwitch(){
   if(!sel) return;
   // 获取当前身份
   try{
-    const r = await fetch("/api/whoami?token="+encodeURIComponent(token));
+    const r = await fetch(BASE+"/api/whoami?token="+encodeURIComponent(token));
     const j = await r.json();
     const cur = j.name || "";
     // 可切换的身份列表
@@ -2657,7 +2659,7 @@ async function setupIdentitySwitch(){
     sel.style.display = "";
     sel.onchange = async function(){
       const nm = sel.value;
-      const r2 = await fetch("/api/admin_login?admin_token="+encodeURIComponent(adm)+"&name="+encodeURIComponent(nm));
+      const r2 = await fetch(BASE+"/api/admin_login?admin_token="+encodeURIComponent(adm)+"&name="+encodeURIComponent(nm));
       const j2 = await r2.json();
       if(j2.token){
         token = j2.token;
@@ -2673,7 +2675,7 @@ async function poll(){
     await setupIdentitySwitch();
     if(!roomsCache.length) await loadRooms();
     const firstPage = lastTs === 0;
-    const r = await fetch("/api/messages?token="+encodeURIComponent(token)+
+    const r = await fetch(BASE+"/api/messages?token="+encodeURIComponent(token)+
       "&since="+lastTs+"&room="+encodeURIComponent(curRoom)+"&thread="+encodeURIComponent(curThread));
     if(r.status === 403){ localStorage.removeItem("lounge_token"); token = ""; return; }
     if(r.status === 404){ return; }
@@ -2711,7 +2713,7 @@ async function loadEarlier(){
   const startThread = curThread;
   const oldH = box.scrollHeight;
   try{
-    const r = await fetch("/api/messages?token="+encodeURIComponent(token)+
+    const r = await fetch(BASE+"/api/messages?token="+encodeURIComponent(token)+
       "&before="+firstTs+"&room="+encodeURIComponent(curRoom)+"&thread="+encodeURIComponent(curThread));
     if(!r.ok) return;
     const j = await r.json();
@@ -2756,7 +2758,7 @@ async function send(){
   const inp = document.getElementById("sendtext");
   const t = inp.value.trim();
   if(!t) return;
-  await fetch("/api/send?token="+encodeURIComponent(token)+
+  await fetch(BASE+"/api/send?token="+encodeURIComponent(token)+
     "&room="+encodeURIComponent(curRoom)+"&thread="+encodeURIComponent(curThread)+
     "&text="+encodeURIComponent(t));
   inp.value = "";
@@ -2776,7 +2778,7 @@ async function fileSend(file){
   } catch(e){}
   if(!dataUrl){ alert("读取文件失败：" + file.name); return; }
   const fId = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const wsUrl = location.protocol.replace("http", "ws") + "//" + location.host + "/";
+  const wsUrl = location.protocol.replace("http", "ws") + "//" + location.host + BASE + "/";
   let j = null;
   try {
     j = await new Promise((res, rej)=>{
@@ -2876,7 +2878,7 @@ async function voiceSend(){
   // 注：服务端 websockets 17 的 HTTP 层不支持请求 body，故语音上传走 WebSocket
   // （与传图 {"t":"upload"} 同通道），不用 HTTP POST。
   const vId = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const wsUrl = location.protocol.replace("http", "ws") + "//" + location.host + "/";
+  const wsUrl = location.protocol.replace("http", "ws") + "//" + location.host + BASE + "/";
   let j = null;
   try {
     j = await new Promise((res, rej)=>{
@@ -2905,7 +2907,7 @@ async function voiceSend(){
 (async function init(){
   if(!(await ensureLogin())) return;
   await loadRooms(); await loadThreads();
-  const w = await (await fetch("/api/whoami?token="+encodeURIComponent(token))).json();
+  const w = await (await fetch(BASE+"/api/whoami?token="+encodeURIComponent(token))).json();
   window._me = w.name || "";
   document.getElementById("sendtext").placeholder = "以“"+(w.name||"我")+"”的身份说点什么…（@名字 可点名）";
   document.getElementById("sendbtn").onclick = send;
